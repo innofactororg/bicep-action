@@ -1,0 +1,11 @@
+{
+  "status": "Succeeded",
+  "changes": [
+    {
+      "changeType": "Modify",
+      "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Storage/storageAccounts/example",
+      "delta": [{"path": "tags.environment", "propertyChangeType": "Modify", "before": "old", "after": "new"}]
+    },
+    {"changeType": "NoChange", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example"}
+  ]
+}

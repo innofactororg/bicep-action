@@ -1,0 +1,9 @@
+{
+  "status": "Succeeded",
+  "changes": [],
+  "diagnostics": [{
+    "code": "ResourceDeployedMultipleTimes",
+    "target": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example/providers/Microsoft.Network/networkWatchers/example",
+    "message": "The resource is declared more than once."
+  }]
+}

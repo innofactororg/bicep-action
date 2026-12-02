@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Offline PR-comment transport: save the request instead of sending it.
+set -eu
+while [ "$#" -gt 0 ]; do
+  case "${1}" in
+    --data) cp "${2#@}" "${COMMENT_REQUEST}"; shift 2;;
+    *) shift;;
+  esac
+done
+printf '201'

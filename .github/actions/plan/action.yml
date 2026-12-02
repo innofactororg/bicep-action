@@ -37,6 +37,14 @@ inputs:
     description: "Currency code to use for estimations."
     required: false
     default: "EUR"
+  skipped_validation:
+    description: "When validation skips nested deployments: warn (default), fail or ignore. Diagnostics remain visible in every mode."
+    required: false
+    default: "warn"
+  validation_level:
+    description: "What-if/validate thoroughness: Provider, ProviderNoRbac or Template. Empty keeps the CLI default; an explicit value requires CLI support."
+    required: false
+    default: ""
   deployment_mode:
     description: "How to deploy: 'deployment' (a standard deployment) or 'stack' (a deployment stack). Stacks are opt-in."
     required: false
@@ -205,6 +213,8 @@ runs:
     - name: Validate
       id: validate
       env:
+        SKIPPED_VALIDATION: ${{ inputs.skipped_validation }}
+        VALIDATION_LEVEL: ${{ inputs.validation_level }}
         IN_LOCATION: ${{ inputs.location }}
         IN_MANAGEMENT_GROUP: ${{ inputs.management_group }}
         IN_PROVIDERS: ${{ inputs.azure_providers }}
@@ -224,6 +234,8 @@ runs:
     - name: What-if
       id: what_if
       env:
+        SKIPPED_VALIDATION: ${{ inputs.skipped_validation }}
+        VALIDATION_LEVEL: ${{ inputs.validation_level }}
         IN_LOCATION: ${{ inputs.location }}
         IN_MANAGEMENT_GROUP: ${{ inputs.management_group }}
         IN_RESOURCE_GROUP: ${{ inputs.resource_group }}

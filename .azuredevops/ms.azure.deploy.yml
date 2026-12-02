@@ -16,6 +16,10 @@ variables:
     value: -1
   - name: DEPLOYMENT_MODE
     value: stack
+  - name: SKIPPED_VALIDATION
+    value: warn  # Use fail to block plans with skipped nested validation.
+  # - name: VALIDATION_LEVEL  # Requires --validation-level support in the CLI.
+  #   value: Provider
   # - name: EXISTING_TAGS_KEYS  # tags read from existing resources into EXISTING_TAGS
   #   value: createdOn
   # - name: EXISTING_TAGS_RESOURCE_GROUPS  # limit EXISTING_TAGS to these groups (names or prefix*)

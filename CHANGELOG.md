@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 Each release has a `## <version> (YYYY-MM-DD)` section. The Release workflow publishes that section as the release notes and announces it in Teams, and fails if the section is missing. Add the entry in the pull request that makes the change.
 
+## Unreleased
+
+### Fixed
+
+- Surface skipped nested validation in plan JSON, job summaries and PR comments; add `skipped_validation` (`warn` by default, `fail` or `ignore`) and optional CLI `validation_level` across GitHub and Azure DevOps (closes #65).
+- Use one full-resource classic what-if result for review, diagnostics and machine-readable counts rather than evaluating the plan twice.
+
 ## 2026.11.13 (2026-11-13)
 
 ### Fixed

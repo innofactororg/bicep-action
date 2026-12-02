@@ -13,6 +13,10 @@
 #   planStageName    - Name of the plan stage to depend on (default: Plan)
 #   planJobName      - Name of the plan job for outputs (default: plan)
 #
+# Optional variables (pipeline or parameters.variables), same values as plan:
+#   SKIPPED_VALIDATION   - warn (default), fail or ignore for stack what-if recheck
+#   VALIDATION_LEVEL     - empty (CLI default), Provider, ProviderNoRbac or Template
+#
 # Required Variables (set by caller):
 #   SERVICE_CONNECTION    - Azure service connection
 #   SUBSCRIPTION_ID       - Target Azure subscription

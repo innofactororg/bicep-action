@@ -27,6 +27,14 @@ inputs:
     description: "A comma separated list of Azure resource providers."
     required: false
     default: ""
+  skipped_validation:
+    description: "Policy for the stack what-if recheck: warn (default), fail or ignore. Use the same policy as plan."
+    required: false
+    default: "warn"
+  validation_level:
+    description: "Validation level for the stack what-if recheck: Provider, ProviderNoRbac or Template. Empty keeps the CLI default."
+    required: false
+    default: ""
   deployment_mode:
     description: "How to deploy: 'deployment' (a standard deployment) or 'stack' (a deployment stack). Stacks are opt-in."
     required: false
@@ -188,6 +196,8 @@ runs:
         STACK_DENY_SETTINGS_MODE: ${{ inputs.stack_deny_settings_mode }}
         STACK_APPROVED_DELETES: ${{ inputs.stack_approved_deletes }}
         PLAN_STACK_SETTINGS: ${{ inputs.plan_stack_settings }}
+        SKIPPED_VALIDATION: ${{ inputs.skipped_validation }}
+        VALIDATION_LEVEL: ${{ inputs.validation_level }}
         LOG_NAME: create_deployment
         LOG_ORDER: a1
         LOG_PATH: ${{ runner.workspace }}/logs

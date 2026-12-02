@@ -11,6 +11,10 @@
 #   condition        - Stage execution condition (default: succeeded())
 #   environmentName  - Environment name for labeling (optional)
 #
+# Optional variables (pipeline or parameters.variables):
+#   SKIPPED_VALIDATION   - warn (default), fail or ignore
+#   VALIDATION_LEVEL     - empty (CLI default), Provider, ProviderNoRbac or Template
+#
 # Required Variables (set by caller):
 #   SERVICE_CONNECTION    - Azure service connection
 #   SUBSCRIPTION_ID       - Target Azure subscription
