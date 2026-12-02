@@ -5,6 +5,142 @@
 set -e
 mkdir -p "${LOG_PATH}"
 SCRIPT_ACTION="${1}"
+# Keep these functions in this script: existing copied Azure DevOps pipelines
+# download az-deploy.sh with a fixed script list and must not need a new helper.
+validation_options() {
+  SKIPPED_VALIDATION="${SKIPPED_VALIDATION:-warn}"
+  case "${SKIPPED_VALIDATION}" in warn|fail|ignore) ;; *)
+    echo 'skipped_validation must be warn, fail or ignore.' >&2; return 1;; esac
+  # Accept input spelling independent of CLI casing, but pass the documented enum.
+  case "$(printf '%s' "${VALIDATION_LEVEL-}" | tr '[:upper:]' '[:lower:]')" in
+    '') validation_level='default';;
+    provider) validation_level='Provider';;
+    providernorbac) validation_level='ProviderNoRbac';;
+    template) validation_level='Template';;
+    *) echo 'validation_level must be Provider, ProviderNoRbac or Template.' >&2; return 1;;
+  esac
+  diagnostics_file="${LOG_PATH}/validation-diagnostics.json"
+  printf '%s\n' '{"count":0,"codes":[],"items":[],"skippedCount":0,"deployments":[],"unresolvedSkippedCount":0,"incomplete":false}' > "${diagnostics_file}"
+  validation_blocked=false
+  validation_reason=''
+}
+# JSON on stdin; diagnostics may be at the root or under properties. Keep every
+# code, not just coverage limitations; do not treat benign diagnostics as skips.
+read_diagnostics() {
+  local raw="${LOG_PATH}/${1}-diagnostics-input.json"
+  cat > "${raw}"
+  # Reject corrupt shapes explicitly rather than losing evidence in a jq pipe.
+  if ! jq -e '
+    type == "object" and
+    ([.diagnostics, .properties.diagnostics] | all(.[];
+      . == null or (type == "array" and all(.[]; type == "object" and
+        (.code | type == "string") and
+        (.target | . == null or type == "string") and
+        (.message | . == null or type == "string")))))' "${raw}" >/dev/null 2>&1; then
+    return 1
+  fi
+  if ! jq --arg source "${1}" '
+    def skipped: . == "NestedDeploymentShortCircuited" or
+      . == "NestedDeploymentSkippedFromInternalExpansion" or . == "ShortCircuitedResourceId";
+    [(.diagnostics[]?, .properties.diagnostics[]?) | {
+      source: $source, code: (.code // "Unknown"), target: (.target // null),
+      deploymentName: (
+        if (.target // "" | test("/deployments/"; "i")) then
+          (.target | capture("/deployments/(?<name>[^/]+)"; "i").name)
+        elif (.code != "ShortCircuitedResourceId") and (.target // "" | test("^[^/]+$")) then .target
+        else ((.message // "" | capture("(?:template deployment|nested deployment|deployment|template) [\u0027\u0022](?<name>[^\u0027\u0022]+)[\u0027\u0022]"; "i").name) // null) end),
+      skippedValidation: (.code | skipped)
+    }]' "${raw}" > "${LOG_PATH}/${1}-diagnostics.json.tmp"; then
+    rm -f "${LOG_PATH}/${1}-diagnostics.json.tmp"
+    return 1
+  fi
+  mv "${LOG_PATH}/${1}-diagnostics.json.tmp" "${LOG_PATH}/${1}-diagnostics.json"
+}
+collect_diagnostics() {
+  local files=() file
+  for file in "${LOG_PATH}/validate-diagnostics.json" "${LOG_PATH}/what-if-diagnostics.json"; do
+    if test -f "${file}"; then files+=("${file}"); fi
+  done
+  if [ "${#files[@]}" -eq 0 ]; then return 0; fi
+  if ! jq -s '
+    add as $items |
+    [$items[] | select(.skippedValidation)] as $skips |
+    {count: ($items | length), codes: ([$items[].code] | unique), items: $items,
+     skippedCount: ($skips | length),
+     deployments: ([$skips[].deploymentName | select(. != null)] | unique),
+     unresolvedSkippedCount: ([$skips[] | select(.deploymentName == null)] | length),
+     incomplete: ($skips | length > 0)}' "${files[@]}" > "${diagnostics_file}.tmp"; then
+    rm -f "${diagnostics_file}.tmp"
+    return 1
+  fi
+  mv "${diagnostics_file}.tmp" "${diagnostics_file}"
+  validation_blocked=false
+  validation_reason=''
+  if [ "${SKIPPED_VALIDATION}" = fail ] && [ "$(jq -r '.incomplete' "${diagnostics_file}")" = true ]; then
+    validation_blocked=true
+    validation_reason='Validation coverage was skipped.'
+  fi
+}
+# Keep this short section sorted before long diffs so comment truncation cannot
+# hide the incomplete-plan banner. The artifact always retains the full list.
+report_diagnostics() {
+  local md="${LOG_PATH}/step_00_validation.md" n banner incomplete
+  collect_diagnostics || return 1
+  # With no diagnostics and no new inputs, keep the old comment unchanged.
+  if [ "$(jq -r '.count' "${diagnostics_file}")" -eq 0 ] && \
+     [ "${validation_level}" = default ] && [ "${SKIPPED_VALIDATION}" = warn ]; then
+    rm -f "${md}"
+    return 0
+  fi
+  n=$(jq '.deployments | length' "${diagnostics_file}")
+  incomplete=$(jq -r '.incomplete' "${diagnostics_file}")
+  {
+    printf '## Validation coverage\n\nValidation level: `%s`; skipped validation policy: `%s`.\n\n' "${validation_level}" "${SKIPPED_VALIDATION}"
+    if [ "${incomplete}" = true ]; then
+      banner='plan incomplete: validation coverage was skipped'
+      printf '**%s**\n\n' "${banner}"
+      if [ "${n}" -gt 0 ]; then
+        printf '%s nested deployments were not validated.\n\n' "${n}"
+      fi
+      printf 'Counts may be partial; absence of a change is not proof of validation.\n\n'
+    fi
+    jq -r '
+      def safe: .[:256] | gsub("[\\r\\n\\t]"; " ") | @html |
+        gsub("`"; "&#96;") | gsub("\\["; "&#91;") | gsub("\\]"; "&#93;") |
+        gsub("\\("; "&#40;") | gsub("\\)"; "&#41;") | .[:200];
+      "Diagnostics: \(.count); skipped-validation diagnostics: \(.skippedCount); resource-level or unresolved skip diagnostics: \(.unresolvedSkippedCount).", "",
+      (.items[:100][] | "- `\(.source | safe)` / `\(.code | safe)` — `\((.deploymentName // .target // "unknown target") | safe)`"),
+      (if .count > 100 then "First 100 diagnostics shown; see the JSON artifact for the complete list." else empty end)' "${diagnostics_file}"
+  } > "${md}"
+  if test -n "${GITHUB_STEP_SUMMARY-}"; then
+    cat "${md}" >> "${GITHUB_STEP_SUMMARY}"
+  elif test -n "${TF_BUILD-}"; then
+    echo "##vso[task.uploadsummary]${md}"
+  fi
+  if [ "${incomplete}" = true ] && [ "${SKIPPED_VALIDATION}" != ignore ]; then
+    if test -n "${TF_BUILD-}"; then
+      echo "##[warning]${banner}"
+    else
+      echo "::warning::${banner}"
+    fi
+  fi
+}
+# An explicit level must never silently become an ineffective setting.
+validation_level_args() {
+  validation_args=()
+  if [ "${validation_level}" != default ]; then
+    if ! "$@" --help 2>&1 | grep -q -- '--validation-level'; then
+      echo "This Azure CLI command does not support --validation-level: $*" >&2
+      return 1
+    fi
+    validation_args=(--validation-level "${validation_level}")
+  fi
+}
+validation_options
+if [ "${SCRIPT_ACTION}" = validate ]; then
+  rm -f "${LOG_PATH}/validate-diagnostics.json" "${LOG_PATH}/what-if-diagnostics.json" \
+    "${LOG_PATH}/whatif-summary.json" "${LOG_PATH}/step_00_validation.md"
+fi
 log="${LOG_PATH}/step_${LOG_ORDER}_${LOG_NAME}.log"
 trap 'error $? $LINENO "$BASH_COMMAND" $log' ERR
 trap cleanup EXIT
@@ -117,7 +253,7 @@ log_output() {
     if [[ "${json_object}" == '{'* ]]; then
       from_code=$(
         echo "${json_object}" | \
-          jq -r '.properties.providers | map(.namespace) | join(",")'
+          jq -r '(.properties.providers // []) | map(.namespace) | join(",")'
       )
       echo "Resource providers discovered by ${LOG_NAME}:"
       echo "${from_code}"
@@ -143,9 +279,9 @@ log_output() {
 # The plan's what-if summary as a machine-readable file (whatif-summary.json in
 # the logs folder), so automation such as an approval gate can read what the
 # plan will do without parsing az CLI text. The same shape in stack and
-# classic mode. It is written only from a complete what-if result: a failed
-# what-if leaves no file, and a result that cannot be read gives "error" and
-# no counts, never zero counts.
+# classic mode. A successful request can still have incomplete coverage;
+# diagnostics and validationComplete report that separately from request status.
+# An unreadable result gives error and no counts, never zero counts.
 summary_file="${LOG_PATH}/whatif-summary.json"
 summary_note=''
 # Records the summary file as the whatif_summary output.
@@ -157,8 +293,16 @@ summary_output() {
   fi
 }
 summary_error() {
-  jq -n --arg mode "${1}" --arg scope "${IN_SCOPE}" --arg error "${2}" \
-    '{schemaVersion: 1, mode: $mode, scope: $scope, error: $error}' > "${summary_file}"
+  if ! jq -n --arg mode "${1}" --arg scope "${IN_SCOPE}" --arg error "${2}" \
+    --slurpfile diagnosticData "${diagnostics_file}" --arg level "${validation_level}" \
+    --arg policy "${SKIPPED_VALIDATION}" \
+    '{schemaVersion: 1, mode: $mode, scope: $scope, error: $error,
+      diagnostics: $diagnosticData[0], validationLevel: $level, skippedValidation: $policy,
+      validationComplete: null}' > "${summary_file}.tmp"; then
+    rm -f "${summary_file}.tmp"
+    return 1
+  fi
+  mv "${summary_file}.tmp" "${summary_file}"
   summary_output
 }
 # Reads a normalised change list on stdin ([{t: changeType, id, p: potential}])
@@ -166,7 +310,10 @@ summary_error() {
 # for: mode, stack, settings, deterministic, blocked, reason.
 write_summary() {
   jq --arg scope "${IN_SCOPE}" --arg bicep "${BICEP_SELECTED-}" \
-     --arg note "${summary_note}" "$@" '
+     --arg note "${summary_note}" --slurpfile diagnosticData "${diagnostics_file}" \
+     --arg level "${validation_level}" --arg policy "${SKIPPED_VALIDATION}" \
+     --argjson validationBlocked "${validation_blocked}" --arg validationReason "${validation_reason}" "$@" '
+    $diagnosticData[0] as $diagnostics |
     def n(t): [.[] | select(.t == t)] | length;
     def ids(t): [.[] | select(.t == t) | .id];
     def known: ["create", "modify", "delete", "detach", "deploy", "unsupported", "nochange", "ignore", "noeffect"];
@@ -192,8 +339,12 @@ write_summary() {
       detaches: ids("detach"),
       unsupported: ids("unsupported"),
       deterministic: $deterministic,
-      blocked: $blocked,
-      blockedReason: (if $reason == "" then null else $reason end),
+      blocked: ($blocked or $validationBlocked),
+      blockedReason: (if $reason != "" then $reason elif $validationBlocked then $validationReason else null end),
+      diagnostics: $diagnostics,
+      validationLevel: $level,
+      skippedValidation: $policy,
+      validationComplete: ($diagnostics.incomplete | not),
       stack: $stack,
       stackSettings: $settings,
       bicepVersion: (if $bicep == "" then null else $bicep end),
@@ -393,7 +544,8 @@ if [ "${DEPLOYMENT_MODE:-deployment}" = 'stack' ] && \
     elif [ "${stack_scope}" = 'mg' ]; then
       scope_args=(--management-group-id "${IN_MANAGEMENT_GROUP}")
     fi
-    stack_cmd=(az stack-whatif "${stack_scope}" create --name "${result_name}" --stack-id "${stack_id}" "${template_args[@]}" "${common[@]}" "${stack_args[@]}" --retention-interval PT1H --no-color)
+    validation_level_args az stack-whatif "${stack_scope}" create || return 1
+    stack_cmd=(az stack-whatif "${stack_scope}" create "${validation_args[@]}" --name "${result_name}" --stack-id "${stack_id}" "${template_args[@]}" "${common[@]}" "${stack_args[@]}" --retention-interval PT1H --no-color)
     echo "Run: ${stack_cmd[*]}"
     # set -e does not apply inside the caller's if, so check the command here.
     if ! "${stack_cmd[@]}" 1> >(tee -a "${log}") 2> >(tee -a "${log}" >&2); then
@@ -428,6 +580,16 @@ if [ "${DEPLOYMENT_MODE:-deployment}" = 'stack' ] && \
       return 1
     fi
 
+    printf '%s\n' "${json}" > "${LOG_PATH}/what-if-result.json"
+    if ! read_diagnostics what-if <<< "${json}" || ! report_diagnostics; then
+      summary_error stack 'The what-if diagnostics could not be read.'
+      return 1
+    fi
+    if [ "${validation_blocked}" = true ]; then
+      gate_validation="${validation_reason}"
+    else
+      gate_validation=''
+    fi
     count() { jq -r --arg t "${1}" '[.properties.changes.resourceChanges[]? | select(.changeType == $t)] | length' <<< "${json}"; }
     n_create=$(count create); n_modify=$(count modify); n_delete=$(count delete)
     n_detach=$(count detach); n_unsupported=$(count unsupported); n_nochange=$(count noChange)
@@ -463,7 +625,7 @@ if [ "${DEPLOYMENT_MODE:-deployment}" = 'stack' ] && \
     if [ "${n_adopt}" -gt 0 ]; then
       notes+="${nl}${nl}:information_source: ${n_adopt} existing resources will be adopted into the stack. Until the stack has been deployed once, the property changes below can include values that Azure set itself, such as provider defaults or tags added by policy."
     fi
-    gate=''
+    gate="${gate_validation}"
     if test -n "${unapproved}"; then
       gate="The stack would delete resources that are not approved in \`${STACK_APPROVED_DELETES:-STACK_APPROVED_DELETES (not set)}\`:${nl}${nl}${unapproved}"
     elif [ "${nondeterministic}" -gt 0 ] && [ "${unmanage}" != 'detachAll' ]; then
@@ -497,10 +659,15 @@ if [ "${DEPLOYMENT_MODE:-deployment}" = 'stack' ] && \
     fi
     printf '%s\n' "${body}${details}" > "${md}"
     if test -n "${gate}"; then
+      # Annotations use only fixed text, not untrusted gate/resource strings.
+      msg='Deployment stack blocked: unapproved or undeterminable deletes.'
+      if [ "${validation_blocked}" = true ]; then
+        msg='Deployment stack blocked: validation coverage was skipped.'
+      fi
       if test -n "${TF_BUILD-}"; then
-        echo "##[error]Deployment stack blocked: unapproved or undeterminable deletes."
+        echo "##[error]${msg}"
       else
-        echo "::error::Deployment stack blocked: unapproved or undeterminable deletes."
+        echo "::error::${msg}"
       fi
       return 1
     fi
@@ -550,7 +717,13 @@ if [ "${DEPLOYMENT_MODE:-deployment}" != 'stack' ]; then
     exit 1
   fi
 fi
-cmd="az deployment ${IN_SCOPE} ${SCRIPT_ACTION} --name ${LOG_NAME}_${RUN_ID}"
+validation_args=()
+if [ "${SCRIPT_ACTION}" = what-if ] || [ "${SCRIPT_ACTION}" = validate ]; then
+  validation_level_args az deployment "${IN_SCOPE}" "${SCRIPT_ACTION}"
+fi
+cmd="az deployment ${IN_SCOPE} ${SCRIPT_ACTION}"
+if [ "${#validation_args[@]}" -gt 0 ]; then cmd+=" ${validation_args[*]}"; fi
+cmd+=" --name ${LOG_NAME}_${RUN_ID}"
 if [[ "${IN_TEMPLATE}" == 'http'* ]]; then
   cmd+=" --template-uri ${IN_TEMPLATE}"
 elif [[ "${IN_TEMPLATE}" == '/subscriptions/'* ]]; then
@@ -582,22 +755,47 @@ case "${SCRIPT_ACTION}" in
   what-if)  cmd+=' --exclude-change-types Ignore NoChange --no-prompt true';;
 esac
 echo "Run: ${cmd}"
-eval "${cmd}" 1> >(tee -a "${log}") 2> >(tee -a "${log}" >&2)
+# Keep Azure's original text review and ResourceIdOnly summary observations.
+# FullResourcePayloads changes Deploy into Modify/NoChange and would silently
+# change version-1 counts and existing callers' approval-gate outcomes.
+result_file="${LOG_PATH}/${SCRIPT_ACTION}-result.json"
+if [ "${SCRIPT_ACTION}" = validate ]; then
+  eval "${cmd}" > "${result_file}" 2> >(tee -a "${log}" >&2)
+  cat "${result_file}" | tee -a "${log}"
+  if ! read_diagnostics validate < "${result_file}" || ! report_diagnostics; then
+    summary_error classic 'The validate diagnostics could not be read.'
+    if [ "${SKIPPED_VALIDATION}" = fail ]; then exit 1; fi
+  fi
+else
+  eval "${cmd}" 1> >(tee -a "${log}") 2> >(tee -a "${log}" >&2)
+fi
 log_output "${log}" '' ''
-# The summary file (see write_summary). az prints a what-if as text or as
-# JSON, not both, so the JSON comes from a second, lighter what-if (resource
-# IDs only, and every change type, so unchanged is counted too). If it fails,
-# the file says so; the plan, which already succeeded, is not failed by it.
+if [ "${SCRIPT_ACTION}" = validate ] && [ "${validation_blocked}" = true ]; then
+  jq -n --slurpfile diagnosticData "${diagnostics_file}" --arg level "${validation_level}" \
+    --arg policy "${SKIPPED_VALIDATION}" \
+    '{schemaVersion: 1, error: "Validation skipped; what-if not run.", blocked: true,
+      blockedReason: "Validation coverage was skipped.", validationComplete: false,
+      diagnostics: $diagnosticData[0], validationLevel: $level, skippedValidation: $policy}' > "${summary_file}.tmp"
+  mv "${summary_file}.tmp" "${summary_file}"
+  summary_output
+  exit 1
+fi
 if [ "${SCRIPT_ACTION}" = 'what-if' ]; then
   json_cmd="${base_cmd} --no-prompt true --no-pretty-print --result-format ResourceIdOnly --only-show-errors -o json"
   echo "Run: ${json_cmd}"
   json=''
-  if ! json=$(eval "${json_cmd}"); then
-    json=''
+  if ! eval "${json_cmd}" > "${result_file}"; then
+    : > "${result_file}"
   fi
+  json=$(cat "${result_file}")
   wi_state=$(jq -r '.status // empty' <<< "${json}" 2>/dev/null || true)
   if [ "$(printf '%s' "${wi_state}" | tr '[:upper:]' '[:lower:]')" = 'succeeded' ] && \
-     jq -e '(.changes | type) == "array" and (.error == null)' <<< "${json}" >/dev/null 2>&1; then
+     jq -e 'def changes: type == "array" and all(.[];
+       type == "object" and (.changeType | . == null or type == "string") and
+       (.resourceId | . == null or type == "string"));
+       (.changes | changes) and (.potentialChanges == null or (.potentialChanges | changes)) and (.error == null)' \
+       "${result_file}" >/dev/null 2>&1 && \
+     read_diagnostics what-if < "${result_file}" && report_diagnostics; then
     # Newer API versions list changes that depend on deploy-time conditions
     # separately, as potentialChanges.
     jq '[(.changes[] | {c: ., p: false}), (.potentialChanges[]? | {c: ., p: true})] | map({
@@ -606,7 +804,7 @@ if [ "${SCRIPT_ACTION}" = 'what-if' ]; then
           p: .p
         })' <<< "${json}" | write_summary \
       --arg mode classic --argjson stack null --argjson settings null \
-      --argjson deterministic "$(jq '[.diagnostics[]? | select(.code == "ShortCircuitedResourceId")] | length == 0' <<< "${json}")" \
+      --argjson deterministic "$(jq '[.diagnostics[]? | select(.code == "ShortCircuitedResourceId")] | length == 0' "${result_file}")" \
       --argjson blocked false --arg reason '' || \
       summary_error classic 'The what-if summary could not be written.'
   else
@@ -617,5 +815,8 @@ if [ "${SCRIPT_ACTION}" = 'what-if' ]; then
       echo "::warning::${msg}"
     fi
     summary_error classic "${msg}"
+    # An unreadable result cannot establish validation coverage in strict mode.
+    if [ "${SKIPPED_VALIDATION}" = fail ]; then exit 1; fi
   fi
+  if [ "${validation_blocked}" = true ]; then exit 1; fi
 fi

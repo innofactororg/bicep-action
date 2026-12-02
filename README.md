@@ -26,6 +26,7 @@ And for the details that usually break pipelines:
 
 - **New subscriptions and role assignments** that are not yet visible are waited for, not failed on.
 - **`createdOn` tags and similar** keep their first value across deployments, with [existing tags](./docs/how-it-works.md#existing-tags).
+- **Incomplete plans are visible.** Skipped nested validation is shown in summaries and PR comments. Set [`skipped_validation: fail`](./docs/configuration.md#validation-coverage) to block it; the default `warn` preserves existing pass/fail behavior. Optional `validation_level` controls supported CLI validation levels.
 - **Automation-ready.** Every plan writes `whatif-summary.json`, so a gate can [auto-approve safe plans](./docs/examples/github/auto-approve-safe-plans.yml).
 
 ## How it works
@@ -110,6 +111,18 @@ Releases are cut from `main` with the **Release** workflow.
 Every changelog bullet references its pull request (`#n`), and a backfilled entry must trace to a real PR or commit. Release tags are immutable: never move or recreate a version tag (only the floating major tag moves), and the workflow refuses to release a tag that already exists. The release page, the tag and the changelog must agree; the workflow verifies that the release body contains the changelog section.
 
 The changelog section becomes the release notes. The workflow fails before it creates the tag if the section is missing, and it announces the release in Microsoft Teams. Moving a floating tag such as `v1` is still done by hand.
+
+## Local checks
+
+Offline regression tests use synthetic JSON fixtures and a strict Azure CLI stub; no Azure account is required:
+
+```sh
+python3 -m unittest discover -s tests -v
+shellcheck -x -P scripts -S warning scripts/*.sh tests/stubs/*
+actionlint
+```
+
+There was no pre-existing local test suite or lint workflow; the release workflow is unchanged. See `tests/README.md` for test scope and limitations.
 
 ## License
 

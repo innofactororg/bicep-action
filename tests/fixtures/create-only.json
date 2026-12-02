@@ -1,0 +1,7 @@
+{
+  "status": "Succeeded",
+  "changes": [{
+    "changeType": "Create",
+    "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/new-example"
+  }]
+}

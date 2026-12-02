@@ -32,6 +32,8 @@ az role assignment create \
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| **plan incomplete: validation coverage was skipped** | ARM reported a known skipped-validation diagnostic; request success does not imply full coverage. | Inspect the listed codes/deployments and the retained JSON. Prefer plan-time-known resource IDs/parameters where possible; investigate with the deployment identity. Use `skipped_validation: fail` for strict gates. A snapshot is an additional desired-code view, not an RBAC or live-state check. |
+| **This Azure CLI command does not support --validation-level** | An explicit validation level was requested on an unsupported command/version. | Upgrade the CLI, or leave `validation_level` empty to preserve its default. Do not select a weaker level merely to hide permission failures. |
 | **Bicep snapshot** shows a difference | The template now produces different resources than the committed snapshot. | If the change is intended, run the command from the comment and commit the new snapshot. If you changed nothing, a Bicep upgrade, or a value that comes from outside the template, can cause it; the comment says when the Bicep version differs. |
 | Snapshot differs with no code change, around `EXISTING_TAGS` | Tags outside the template changed: a platform resource group gained or lost a requested tag. | Set `existing_tags_resource_groups` to the template's own groups. See [Existing tags](./how-it-works.md#existing-tags). |
 | **The stack would delete resources that are not approved** | A resource left the template under a delete mode. | If the delete is intended, add the resource ID to the `stack_approved_deletes` file. If not, restore it in the template, or use `detachAll`. |

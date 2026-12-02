@@ -1,0 +1,20 @@
+{
+  "status": "Succeeded",
+  "changes": [],
+  "diagnostics": [
+    {
+      "code": "NestedDeploymentShortCircuited",
+      "target": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Resources/deployments/module-one",
+      "message": "The template deployment 'module-one' has an unevaluated parameter. Its resources were skipped from validation."
+    },
+    {
+      "code": "NestedDeploymentSkippedFromInternalExpansion",
+      "message": "The template deployment 'module-two' was skipped from internal expansion."
+    },
+    {
+      "code": "ShortCircuitedResourceId",
+      "target": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Resources/deployments/module-one",
+      "message": "A resource ID could not be evaluated."
+    }
+  ]
+}

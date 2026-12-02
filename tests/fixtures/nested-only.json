@@ -1,0 +1,9 @@
+{
+  "status": "Succeeded",
+  "changes": [],
+  "diagnostics": [{
+    "code": "NestedDeploymentShortCircuited",
+    "target": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Resources/deployments/module-one",
+    "message": "The template deployment 'module-one' was skipped from validation."
+  }]
+}
