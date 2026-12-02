@@ -8,8 +8,8 @@ Each release has a `## <version> (YYYY-MM-DD)` section. The Release workflow pub
 
 ### Fixed
 
-- Surface skipped nested validation in plan JSON, job summaries and PR comments; add `skipped_validation` (`warn` by default, `fail` or `ignore`) and optional CLI `validation_level` across GitHub and Azure DevOps (closes #65).
-- Use one full-resource classic what-if result for review, diagnostics and machine-readable counts rather than evaluating the plan twice.
+- Surface skipped nested validation in plan JSON, job summaries and PR comments; add `skipped_validation` (`warn` by default, `fail` or `ignore`) and optional CLI `validation_level` across GitHub and Azure DevOps ([#66](https://github.com/innofactororg/bicep-action/pull/66), closes #65).
+- Use one full-resource classic what-if result for review, diagnostics and machine-readable counts rather than evaluating the plan twice ([#66](https://github.com/innofactororg/bicep-action/pull/66)).
 
 ## 2026.11.13 (2026-11-13)
 

@@ -118,7 +118,7 @@ Offline regression tests use synthetic JSON fixtures and a strict Azure CLI stub
 
 ```sh
 python3 -m unittest discover -s tests -v
-shellcheck -x -P scripts -S warning scripts/*.sh tests/stubs/az
+shellcheck -x -P scripts -S warning scripts/*.sh tests/stubs/*
 actionlint
 ```
 
