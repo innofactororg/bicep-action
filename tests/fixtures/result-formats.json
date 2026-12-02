@@ -1,0 +1,25 @@
+{
+  "text": "Resource and property changes\n\n  + Microsoft.Storage/storageAccounts/new-example\n  ~ Microsoft.Storage/storageAccounts/changed-example\n    ~ tags.environment: \"old\" => \"new\"\n",
+  "resourceIdOnly": {
+    "status": "Succeeded",
+    "changes": [
+      {"changeType": "Create", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/new-example"},
+      {"changeType": "Deploy", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/changed-example"},
+      {"changeType": "Deploy", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/unchanged-example"},
+      {"changeType": "Ignore", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/ignored-example"},
+      {"changeType": "Unsupported", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/unsupported-example"}
+    ],
+    "potentialChanges": [{"changeType": "Delete", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/conditional-example"}]
+  },
+  "fullResourcePayloads": {
+    "status": "Succeeded",
+    "changes": [
+      {"changeType": "Create", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/new-example"},
+      {"changeType": "Modify", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/changed-example"},
+      {"changeType": "NoChange", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/unchanged-example"},
+      {"changeType": "Ignore", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/ignored-example"},
+      {"changeType": "Unsupported", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/unsupported-example"}
+    ],
+    "potentialChanges": [{"changeType": "Delete", "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Example/resources/conditional-example"}]
+  }
+}

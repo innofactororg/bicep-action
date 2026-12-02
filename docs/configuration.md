@@ -116,7 +116,9 @@ The template to deploy. It can be:
 
 ### `template_parameters` / `IN_TEMPLATE_PARAMS`
 
-The parameter values, in any form `az deployment ... --parameters` accepts:
+The parameter values, in any form `az deployment ... --parameters` accepts. Template paths, inline parameters and scope/location inputs must be **trusted configuration**, not untrusted PR/event strings: the inherited classic command parser still evaluates shell syntax. Replacing that parser safely requires a separately reviewed literal/structured parameter contract.
+
+Supported forms:
 
 - A `.bicepparam` file, which is recommended. It also turns on the [Bicep snapshot](./how-it-works.md#bicep-snapshot) check.
 - A JSON parameters file or URL.
@@ -183,7 +185,9 @@ The plan action's `bicep_version` output. The deployment installs and compiles w
 | `fail` | Plan fails, after writing diagnostics and summary evidence | Pass |
 | `ignore` | Plan passes without a pipeline warning; banner and JSON remain visible | Pass |
 
-The known skip codes are `NestedDeploymentShortCircuited`, `NestedDeploymentSkippedFromInternalExpansion` and `ShortCircuitedResourceId`. `ResourceDeployedMultipleTimes` is reported but is not a skip. Unknown codes are recorded without automatically blocking. A successful ARM request does **not** establish complete validation or deployment permission.
+Azure CLI **2.75.0+** is required to surface what-if diagnostics; earlier CLI versions can omit them despite skipped validation. The validation-level flag requires **2.76.0+**. This action does not upgrade or enforce a CLI minimum by default. Absent diagnostics, especially on older CLIs, mean only **no known skip was reported**, not established coverage; `validationComplete: true` must not be interpreted as a capability or exhaustive-validation guarantee.
+
+The known skip codes are `NestedDeploymentShortCircuited`, `NestedDeploymentSkippedFromInternalExpansion` and `ShortCircuitedResourceId`. `ResourceDeployedMultipleTimes` is reported but is not a skip. Unknown codes are recorded without automatically blocking. A successful ARM request does **not** establish complete validation or deployment permission. The universal banner reports skipped validation coverage; distinct known nested deployments and resource-level/unresolved skip diagnostics are labelled separately. Diagnostic text is single-line escaped in summaries; full original strings remain JSON data.
 
 `validation_level` / `VALIDATION_LEVEL` accepts `Provider`, `ProviderNoRbac` or `Template` (input spelling is case-insensitive). Empty does not add a flag and records `default`, leaving the installed CLI/service default unchanged. An explicit level checks the selected command's help for `--validation-level` and fails clearly if unsupported; it never silently downgrades. The classic CLI default is `Provider`. `ProviderNoRbac` checks read rather than deployment-write permissions; `Template` skips provider preflight and permission checks. Neither is a fix for incomplete coverage. See [Azure CLI what-if options](https://learn.microsoft.com/en-us/cli/azure/deployment/sub?view=azure-cli-latest#az-deployment-sub-what-if) and [validation levels](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if).
 

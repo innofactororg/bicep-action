@@ -7,9 +7,22 @@ if [[ "$*" == *'--help'* ]]; then
   exit 0
 fi
 if [ "${1}" = deployment ] && { [ "${3}" = what-if ] || [ "${3}" = validate ]; }; then
+  if [ "${MOCK_CLI_EXIT:-0}" != 0 ]; then exit "${MOCK_CLI_EXIT}"; fi
   if [ "${MOCK_INVALID_JSON:-false}" = true ]; then echo 'not JSON'; exit 0; fi
   if [ "${3}" = validate ]; then
     jq '{properties: {providers: [], diagnostics: (.diagnostics // [])}}' "${FIXTURE}"
+  elif [[ "$*" != *'--no-pretty-print'* ]]; then
+    if jq -e 'has("text")' "${FIXTURE}" >/dev/null 2>&1; then
+      jq -r '.text' "${FIXTURE}"
+    else
+      printf 'Resource and property changes\n\n  ~ Microsoft.Storage/storageAccounts/example\n    ~ tags.environment: "old" => "new"\n'
+    fi
+  elif jq -e 'has("resourceIdOnly")' "${FIXTURE}" >/dev/null 2>&1; then
+    if [[ "$*" == *'--result-format ResourceIdOnly'* ]]; then
+      jq '.resourceIdOnly' "${FIXTURE}"
+    else
+      jq '.fullResourcePayloads' "${FIXTURE}"
+    fi
   else
     cat "${FIXTURE}"
   fi

@@ -9,7 +9,8 @@ Each release has a `## <version> (YYYY-MM-DD)` section. The Release workflow pub
 ### Fixed
 
 - Surface skipped nested validation in plan JSON, job summaries and PR comments; add `skipped_validation` (`warn` by default, `fail` or `ignore`) and optional CLI `validation_level` across GitHub and Azure DevOps ([#66](https://github.com/innofactororg/bicep-action/pull/66), closes #65).
-- Use one full-resource classic what-if result for review, diagnostics and machine-readable counts rather than evaluating the plan twice ([#66](https://github.com/innofactororg/bicep-action/pull/66)).
+- Keep classic text rendering and ResourceIdOnly version-1 count/gate semantics unchanged, and compose diagnostic summaries through files so large diagnostic arrays cannot exceed argv limits ([#66](https://github.com/innofactororg/bicep-action/pull/66)).
+- Escape diagnostic Markdown, distinguish resource-level skips from nested deployments, retain atomic error summaries for unusable results, and document CLI diagnostic/validation-level prerequisites ([#66](https://github.com/innofactororg/bicep-action/pull/66)).
 
 ## 2026.11.13 (2026-11-13)
 

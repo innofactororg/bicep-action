@@ -124,7 +124,7 @@ The comment shows the result as a `diff` block, so the changes are coloured:
 | `=` | No change (stack what-if) |
 | `x`, `v` | Property-level markers that Azure uses, for example a value with no effect |
 
-In classic mode one full JSON what-if result supplies the resource diff, property deltas and summary counts. Property deltas are shown as JSON under each resource. Stack mode retains Azure's text rendering. Long stack results are folded under **Click for details**.
+Property changes are listed under each resource using Azure's original text rendering. Long results are folded under **Click for details**. Classic mode retains its two observations: text for review, then `ResourceIdOnly` JSON for the version-1 counts and diagnostics. These observations can see different live state; they are not an atomic plan.
 
 Values Azure hides, such as secrets, show as `∗∗∗∗∗∗∗`: the comment uses the lookalike `∗` (U+2217) instead of `*`, because Azure DevOps colours everything after `***` in a diff block as a comment. The log keeps Azure's original output.
 
@@ -296,7 +296,7 @@ Every plan writes its what-if result as JSON to `whatif-summary.json` in the log
   "skippedValidation": "warn",
   "validationComplete": true,
   "diagnostics": { "count": 0, "codes": [], "items": [], "skippedCount": 0,
-                   "deployments": [], "incomplete": false }
+                   "deployments": [], "unresolvedSkippedCount": 0, "incomplete": false }
 }
 ```
 
@@ -304,12 +304,12 @@ Every plan writes its what-if result as JSON to `whatif-summary.json` in the log
 - **Counts.** `counts` match the comment. `delete` and `detach` include the potential ones, which are also counted in `deletePotential` and `detachPotential`.
 - **Unknown changes.** `other` counts change types this version does not know. A gate should treat a non-zero `other` as unknown.
 - **Compatible extension.** `schemaVersion` stays `1`: all existing fields and count meanings remain. Consumers must allow additive fields. Older summaries without the new fields have **unknown coverage**, not proven complete validation.
-- **Diagnostics.** `diagnostics.count` counts diagnostic records across validate and what-if; `codes` is the distinct code list. Each `items` entry has `source` (`validate` or `what-if`), `code`, `target` (nullable), `deploymentName` (nullable) and `skippedValidation`. Names come from deployment targets or diagnostic messages; unresolvable names are null, not invented. `skippedCount` counts skip records, `deployments` lists distinct known affected deployment names, and `incomplete` is true if any known skip code is present. The banner counts distinct affected names, plus unknown skip records; it does not claim that every resource inside a skipped module is absent from the diff. The same deployment can produce multiple diagnostics and occur in both steps.
-- **Coverage.** `validationComplete` is false when a known skip code is present, even under `ignore`. True means **no known skip diagnostic**, not exhaustive permission/live-state assurance. `deterministic` is also false on those codes; this does not remove existing stack delete protections. Unknown diagnostics are retained but are not classified as skips.
+- **Diagnostics.** `diagnostics.count` counts diagnostic records across validate and what-if; `codes` is the distinct code list. Each `items` entry has `source` (`validate` or `what-if`), `code`, `target` (nullable), `deploymentName` (nullable) and `skippedValidation`. Names come from deployment targets or diagnostic messages; unresolvable names are null, not invented. `skippedCount` counts skip records, `deployments` lists distinct known affected deployment names, and `incomplete` is true if any known skip code is present. The universal banner says **plan incomplete: validation coverage was skipped**. Known affected deployment names are counted separately from `unresolvedSkippedCount` (resource-level or unnamed skip records); a resource-level `ShortCircuitedResourceId` is not counted as a nested deployment unless its target identifies a deployment. The banner does not claim that every resource inside a skipped module is absent from the diff. The same deployment can produce multiple diagnostics and occur in both steps.
+- **Coverage.** `validationComplete` is false when a known skip code is present, even under `ignore`. True means **no known skip diagnostic**, not exhaustive permission/live-state assurance. For compatibility, the existing `deterministic` field keeps its original `ShortCircuitedResourceId` test; it is **not** a general coverage flag. Use `validationComplete`, not `deterministic`, when checking skipped validation. Existing stack delete protections are unchanged. Unknown diagnostics are retained but are not classified as skips.
 - **Level and policy.** `validationLevel` is the canonical CLI enum (`Provider`, `ProviderNoRbac`, `Template`) or `default` when no flag was supplied; `skippedValidation` is `warn`, `fail` or `ignore`.
 - **Blocked.** `blocked` is `true` when the delete gate or strict skipped-validation policy failed the plan, and `blockedReason` says why.
-- **Classic mode.** One full-resource JSON what-if (`what-if-result.json` in the logs artifact) feeds both review and counts. They include `unchanged` and `ignore`, which the comment leaves out. Validate results and diagnostic records are retained in the same artifact.
-- **Failures.** A failed what-if leaves no file. A strict validate failure writes an error summary with diagnostics but no counts, since what-if never ran. A result that cannot be read gives `"error"` and no counts, never zero counts. **A gate should fail closed** when the file is missing or has `error`.
+- **Classic mode.** Existing version-1 counts still come from the second `ResourceIdOnly` what-if (`what-if-result.json` in the logs artifact), not from `FullResourcePayloads`. `Deploy` in that format is not interchangeable with detailed `Modify`/`NoChange`: switching formats would change existing automation gates. No richer-count mode is introduced. Text review, folding and log content are unchanged; with no diagnostics and no new inputs no coverage section is added. Validate results and diagnostic records are retained in the same artifact.
+- **Failures.** A failed what-if leaves no file. A strict validate failure writes an error summary with diagnostics but no counts, since what-if never ran. An empty, malformed or unusable exit-zero summary result gives an atomically written `"error"` summary with unknown coverage and no counts, never zero counts. As before, `warn`/`ignore` do not turn failure of the auxiliary classic summary request into a failed text plan; `fail` rejects that unknown result. Malformed diagnostic/change fields are also rejected as unusable. **A gate should fail closed** when the file is missing or has `error`.
 
 There is a [GitHub example](./examples/github/auto-approve-safe-plans.yml) of such a gate.
 
